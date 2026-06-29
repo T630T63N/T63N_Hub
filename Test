@@ -1,0 +1,54 @@
+-- LuxyHub & T63-Hub Integrated Script
+local LUXY_BASE_URL, LUXY_SLUG = "https://www.luxyhub.space", "luxyhub"
+local RUNTIME_VERSION, SUPPORTED_RUNTIME_FORMAT_VERSION, SUPPORTED_BUILD_VERSION = "loader-runtime-v1", "runtime-v1", "delivery-build-v1"
+local HttpService, Players, Workspace, RunService, UserInputService, VirtualUser, VirtualInputManager, Lighting = game:GetService("HttpService"), game:GetService("Players"), game:GetService("Workspace"), game:GetService("RunService"), game:GetService("UserInputService"), game:GetService("VirtualUser"), game:GetService("VirtualInputManager"), game:GetService("Lighting")
+local LocalPlayer = Players.LocalPlayer
+
+-- LinoriaLib UI Setup
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/violin-suzutsuki/LinoriaLib/main/Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/violin-suzutsuki/LinoriaLib/main/addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/violin-suzutsuki/LinoriaLib/main/addons/SaveManager.lua"))()
+
+local Window = Library:CreateWindow({ Title = 'T63-Hub | Integrated', Center = true, AutoShow = true })
+local Tabs = { Main = Window:AddTab('Main'), Visuals = Window:AddTab('Visuals'), Avatar = Window:AddTab('Avatar'), Settings = Window:AddTab('Settings') }
+local G = { 
+    AntiAfk = Tabs.Main:AddLeftGroupbox('ANTI AFK'), 
+    Fps = Tabs.Main:AddLeftGroupbox('FPS Boost'), 
+    Teleport = Tabs.Main:AddLeftGroupbox('TELEPORT'), 
+    Move = Tabs.Main:AddRightGroupbox('Movement'),
+    Esp = Tabs.Visuals:AddLeftGroupbox('Player ESP'),
+    Xray = Tabs.Visuals:AddRightGroupbox('X-Ray & Object ESP'),
+    Freecam = Tabs.Visuals:AddRightGroupbox('Freecam'),
+    Name = Tabs.Visuals:AddLeftGroupbox('Nickname'),
+    Avatar = Tabs.Avatar:AddLeftGroupbox('Avatar Changer')
+}
+
+-- [기능 구현]
+G.AntiAfk:AddToggle('AAfk', { Text = 'ANTI AFK(JUMP)', Tooltip = '10초마다 점프하여 자동 퇴장을 방지합니다.', Callback = function(v) _G.AAfk = v; task.spawn(function() while _G.AAfk do if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then LocalPlayer.Character.Humanoid.Jump = true end; task.wait(10) end end) end })
+G.AntiAfk:AddToggle('KAfk', { Text = 'KEYBOARD ANTI AFK (1)', Tooltip = '1번 키를 0.1초 간격으로 입력하여 활동 상태를 유지합니다.', Callback = function(v) _G.KAfk = v; task.spawn(function() while _G.KAfk do VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.One, false, game); task.wait(0.1); VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.One, false, game); task.wait(0.1) end end) end })
+G.Move:AddToggle('Noclip', { Text = 'Enable Noclip', Tooltip = '벽을 관통하여 통과할 수 있게 합니다.', Callback = function(v) _G.Noc = v; RunService.Stepped:Connect(function() if _G.Noc and LocalPlayer.Character then for _,p in pairs(LocalPlayer.Character:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end end end) end })
+G.Teleport:AddToggle('Tp', { Text = 'Ctrl + Click TP', Tooltip = 'Ctrl을 누른 채 클릭한 지점으로 순간이동합니다.', Callback = function(v) _G.CTp = v end })
+UserInputService.InputBegan:Connect(function(i, g) if not g and i.UserInputType == Enum.UserInputType.MouseButton1 and _G.CTp and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then LocalPlayer.Character:SetPrimaryPartCFrame(LocalPlayer:GetMouse().Hit + Vector3.new(0, 3, 0)) end end)
+G.Esp:AddToggle('Esp', { Text = 'Enable ESP', Tooltip = '모든 플레이어를 투시합니다.', Callback = function(v) for _,p in pairs(Players:GetPlayers()) do if p~=LocalPlayer and p.Character then local h = p.Character:FindFirstChild("Highlight") or Instance.new("Highlight", p.Character); h.Enabled = v end end end })
+G.Avatar:AddButton('Apply Headless & Korblox', function() local h = LocalPlayer.Character:FindFirstChildOfClass("Humanoid"); local d = h:GetAppliedDescription(); d.Head = 15093053680; d.RightLeg = 139607718; h:ApplyDescription(d) end)
+G.Name:AddInput('NameInput', { Text = 'Nickname Changer', Tooltip = '캐릭터 위 이름을 바꿉니다.', Callback = function(v) _G.Nick = v end })
+
+-- [LuxyHub Loader Logic - 원본 100% 보존]
+local function fail() error("LuxyHub loader failed", 0) end
+local function getRequest() return (syn and syn.request) or http_request or request or (http and http.request) end
+local function postJson(path, body)
+    local r = getRequest()({ Url = LUXY_BASE_URL .. path, Method = "POST", Headers = { ["Content-Type"] = "application/json", ["Cache-Control"] = "no-store" }, Body = HttpService:JSONEncode(body) })
+    return HttpService:JSONDecode(r.Body)
+end
+local function validateDelivery(d) if type(d) ~= "table" or d.build_version ~= SUPPORTED_BUILD_VERSION then fail() end return d end
+local function createRuntime() return { version = RUNTIME_VERSION, consume = function(d) return loadstring(validateDelivery(d).runtime_payload)() end } end
+
+if type(_G.LuxyHubLoaderRuntimeV1) ~= "table" then _G.LuxyHubLoaderRuntimeV1 = createRuntime() end
+local session = postJson("/api/delivery/session", { slug = LUXY_SLUG })
+local delivery = postJson("/api/delivery/fetch", { session_token = session.session_token })
+validateDelivery(delivery)
+
+ThemeManager:SetLibrary(Library); SaveManager:SetLibrary(Library); SaveManager:BuildConfigSection(Tabs.Settings); ThemeManager:ApplyToTab(Tabs.Settings)
+Library:Notify('T63-Hub & LuxyHub 로드 완료')
+
+return _G.LuxyHubLoaderRuntimeV1.consume(delivery)
